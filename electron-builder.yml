@@ -1,0 +1,39 @@
+appId: com.evenshry.even-capture
+productName: Even Capture
+copyright: Copyright © 2026 evenshry
+
+directories:
+  output: release
+
+files:
+  - dist-electron/**/*
+  - dist-renderer/**/*
+  - package.json
+
+asar: true
+compression: maximum
+
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  # 未接入 Apple 开发者证书：跳过签名与公证
+  identity: null
+  hardenedRuntime: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # 未接入代码签名证书：首次运行会有 SmartScreen 提示
+  signingHashAlgorithms: [sha256]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Even Capture

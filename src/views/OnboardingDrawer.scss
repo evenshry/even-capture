@@ -1,0 +1,106 @@
+// ============================================================
+// 证书引导抽屉
+// ============================================================
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-5);
+}
+
+.onboarding__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding__section {
+  h3 {
+    font-size: var(--et-fs-base);
+    font-weight: var(--et-fw-strong);
+    color: var(--et-ink);
+    margin-bottom: var(--et-sp-2);
+
+    // 序号着品牌色
+  }
+
+  p {
+    font-size: var(--et-fs-sm);
+    color: var(--et-ink-2);
+    line-height: 1.7;
+  }
+}
+
+.onboarding__qr {
+  display: grid;
+  place-items: center;
+  padding: var(--et-sp-3);
+  background: var(--et-bg-subtle);
+  border: 1px solid var(--et-border);
+  border-radius: var(--et-radius-lg);
+  margin-top: var(--et-sp-2);
+
+  img {
+    width: 220px;
+    height: 220px;
+    border-radius: var(--et-radius-sm);
+  }
+}
+
+.onboarding__link {
+  margin-top: var(--et-sp-2);
+  font-family: var(--et-font-mono);
+  font-size: var(--et-fs-xs);
+  color: var(--et-ink-2);
+  word-break: break-all;
+}
+
+.onboarding__params {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-1);
+  border: 1px solid var(--et-border);
+  border-radius: var(--et-radius);
+  overflow: hidden;
+}
+
+.onboarding__param {
+  display: flex;
+  align-items: center;
+  gap: var(--et-sp-3);
+  padding: 6px 12px;
+  font-size: var(--et-fs-sm);
+
+  &:nth-child(odd) {
+    background: var(--et-bg-subtle);
+  }
+
+  > span {
+    width: 48px;
+    color: var(--et-ink-3);
+    flex-shrink: 0;
+  }
+
+  code {
+    flex: 1;
+    font-family: var(--et-font-mono);
+    color: var(--et-ink);
+  }
+}
+
+.onboarding__steps {
+  margin: var(--et-sp-3) 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-2);
+
+  li {
+    font-size: var(--et-fs-sm);
+    color: var(--et-ink-2);
+    line-height: 1.7;
+
+    strong {
+      color: var(--et-ink);
+    }
+  }
+}

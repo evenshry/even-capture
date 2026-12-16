@@ -1,0 +1,141 @@
+// ============================================================
+// 会话列表
+// ============================================================
+.session-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--et-bg-card);
+  border-right: 1px solid var(--et-border);
+}
+
+.session-list__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--et-sp-2);
+  padding: var(--et-sp-2) var(--et-sp-3);
+  border-bottom: 1px solid var(--et-border);
+  flex-shrink: 0;
+}
+
+.session-list__count {
+  font-size: var(--et-fs-xs);
+  color: var(--et-ink-3);
+  white-space: nowrap;
+  font-family: var(--et-font-mono);
+}
+
+.session-list__table {
+  flex: 1;
+  min-height: 0;
+
+  .ant-table-wrapper,
+  .ant-spin-nested-loading,
+  .ant-spin-container {
+    height: 100%;
+  }
+
+  .ant-table {
+    background: transparent;
+    height: 100%;
+  }
+
+  .ant-table-body {
+    // 虚拟滚动由 antd 接管，容器铺满即可
+  }
+
+  tr.is-selected > td {
+    background: var(--et-brand-soft) !important;
+  }
+
+  .cap-idx {
+    color: var(--et-ink-3);
+    font-size: var(--et-fs-xs);
+    font-family: var(--et-font-mono);
+  }
+
+  .cap-method {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-xs);
+    font-weight: var(--et-fw-strong);
+    padding: 1px 8px;
+    border-radius: var(--et-radius-sm);
+    color: var(--et-ink);
+
+    &.m-get { color: var(--et-info); background: var(--et-info-soft); }
+    &.m-post { color: var(--et-state-success); background: var(--et-success-soft); }
+    &.m-put { color: var(--et-state-warning); background: var(--et-warning-soft); }
+    &.m-delete { color: var(--et-state-error); background: var(--et-error-soft); }
+    &.m-patch { color: var(--et-cat-dev); background: var(--et-cat-dev-soft); }
+    &.m-head, &.m-options, &.m-connect { color: var(--et-ink-2); background: var(--et-bg-subtle); }
+    &.m-other { color: var(--et-ink-2); background: var(--et-bg-subtle); }
+  }
+
+  .cap-host {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-sm);
+    color: var(--et-ink);
+
+    .cap-protocol {
+      margin-left: 6px;
+      font-size: 10px;
+      font-style: normal;
+      color: var(--et-ink-3);
+    }
+  }
+
+  .cap-path {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-sm);
+    color: var(--et-ink-2);
+  }
+
+  .cap-mime {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-xs);
+    color: var(--et-ink-3);
+  }
+
+  .cap-size {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-xs);
+    color: var(--et-ink-2);
+  }
+
+  .cap-status {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-xs);
+    font-weight: var(--et-fw-medium);
+    padding: 1px 8px;
+    border-radius: var(--et-radius-sm);
+
+    &.s-success { color: var(--et-success); background: var(--et-success-soft); }
+    &.s-redirect { color: var(--et-info); background: var(--et-info-soft); }
+    &.s-clientError { color: var(--et-warning); background: var(--et-warning-soft); }
+    &.s-serverError { color: var(--et-error); background: var(--et-error-soft); }
+    &.s-error { color: var(--et-error); background: var(--et-error-soft); }
+    &.s-pending { color: var(--et-ink-3); background: var(--et-bg-subtle); }
+  }
+
+  .cap-time {
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-xs);
+    color: var(--et-ink-2);
+
+    em {
+      margin-left: 6px;
+      font-style: normal;
+      color: var(--et-ink-3);
+      font-size: 10px;
+    }
+  }
+}
+
+.session-list__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--et-sp-8);
+}

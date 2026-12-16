@@ -1,0 +1,12 @@
+.theme-toggle.ant-btn-text {
+  color: var(--et-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover,
+  &:focus {
+    color: var(--et-brand);
+    background: var(--et-brand-soft);
+  }
+}

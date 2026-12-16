@@ -1,0 +1,184 @@
+import { useEffect, useMemo, useState } from "react";
+import { Alert, App as AntApp, Button, Drawer, Segmented, Spin } from "antd";
+import { QrcodeOutlined } from "@ant-design/icons";
+import QRCode from "qrcode";
+import { useCaptureStore } from "@/store/useCaptureStore";
+import "./OnboardingDrawer.scss";
+
+// 证书引导抽屉 —— 抓包工具 80% 的体验在这一步
+interface OnboardingDrawerProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+type Platform = "ios" | "android" | "desktop";
+
+const OnboardingDrawer: React.FC<OnboardingDrawerProps> = ({ open, onClose }) => {
+  const { message } = AntApp.useApp();
+  const status = useCaptureStore((s) => s.status);
+  const sessions = useCaptureStore((s) => s.sessions);
+  const [platform, setPlatform] = useState<Platform>("ios");
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+
+  const host = status?.lanAddresses[0] ?? null;
+  const portalUrl = useMemo(
+    () => (host && status ? `http://${host}:${status.portalPort}/` : null),
+    [host, status],
+  );
+
+  useEffect(() => {
+    if (!open || !portalUrl) return;
+    void QRCode.toDataURL(portalUrl, { width: 240, margin: 1, color: { dark: "#1a1d21", light: "#ffffff" } }).then(
+      setQrDataUrl,
+    );
+  }, [open, portalUrl]);
+
+  const copy = (text: string, tip = "已复制"): void => {
+    void navigator.clipboard.writeText(text).then(() => message.success(tip));
+  };
+
+  return (
+    <Drawer
+      title={
+        <span className="onboarding__title">
+          <QrcodeOutlined /> 证书与连接引导
+        </span>
+      }
+      placement="right"
+      width={520}
+      open={open}
+      onClose={onClose}
+      destroyOnHidden={false}
+    >
+      <div className="onboarding">
+        {!status?.running && (
+          <Alert type="error" showIcon message="代理未启动" description={status?.error ?? "请重启应用"} style={{ marginBottom: 16 }} />
+        )}
+
+        <section className="onboarding__section">
+          <h3>① 扫码进入引导页（手机）</h3>
+          <p>手机与电脑连同一个 Wi-Fi，用相机/浏览器扫码：</p>
+          <div className="onboarding__qr">
+            {qrDataUrl ? <img src={qrDataUrl} alt="证书下载二维码" /> : <Spin />}
+          </div>
+          {portalUrl && (
+            <p className="onboarding__link">
+              {portalUrl}
+              <Button type="link" size="small" onClick={() => copy(portalUrl)}>
+                复制
+              </Button>
+            </p>
+          )}
+        </section>
+
+        <section className="onboarding__section">
+          <h3>② 代理参数</h3>
+          <div className="onboarding__params">
+            <div className="onboarding__param">
+              <span>服务器</span>
+              <code>{host ?? "检测中…"}</code>
+              {host && (
+                <Button type="text" size="small" onClick={() => copy(host)}>
+                  复制
+                </Button>
+              )}
+            </div>
+            <div className="onboarding__param">
+              <span>端口</span>
+              <code>{status?.port ?? "-"}</code>
+              {status && (
+                <Button type="text" size="small" onClick={() => copy(String(status.port))}>
+                  复制
+                </Button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        <section className="onboarding__section">
+          <h3>③ 分平台步骤</h3>
+          <Segmented
+            block
+            value={platform}
+            onChange={(v) => setPlatform(v as Platform)}
+            options={[
+              { label: "iPhone / iPad", value: "ios" },
+              { label: "Android", value: "android" },
+              { label: "电脑", value: "desktop" },
+            ]}
+          />
+          <ol className="onboarding__steps">
+            {platform === "ios" && (
+              <>
+                <li>
+                  Safari 打开上面的引导页，点「下载并安装 CA 证书」，在弹出的「已下载描述文件」提示中确认安装
+                  （设置 → 已下载的描述文件里也能看到）。
+                </li>
+                <li>
+                  <strong>关键一步，漏了等于没装：</strong>
+                  设置 → 通用 → 关于本机 → <strong>证书信任设置</strong>，把「Even Capture」的开关打开。
+                </li>
+                <li>设置 → Wi-Fi → 当前网络右侧 ⓘ → 配置代理 → 手动：填上面的服务器与端口。</li>
+                <li>打开任意 APP 发请求，回到主界面看会话流。</li>
+              </>
+            )}
+            {platform === "android" && (
+              <>
+                <li>浏览器打开引导页，下载 ca.pem。</li>
+                <li>设置 → 安全 → 更多安全设置 → 加密与凭据 → 安装证书 → CA 证书（不同机型入口名称略有差异），选择下载的文件安装。</li>
+                <li>Wi-Fi → 长按当前网络 → 修改网络 → 高级 → 代理 → 手动：填上面的服务器与端口。</li>
+                <li>
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message="Android 7.0+ 的限制"
+                    description="应用默认只信任系统证书，不信任用户安装的 CA——很多 APP 会因此抓不到明文（连接直通）。这是系统安全策略，除非设备已 root 或 APP 自身声明信任用户证书，否则无法绕过。"
+                    style={{ marginTop: 4 }}
+                  />
+                </li>
+              </>
+            )}
+            {platform === "desktop" && (
+              <>
+                <li>
+                  最省事：直接用主界面右上角的「系统代理」开关，一键接管/恢复（关闭时会自动还原你之前的设置）。
+                </li>
+                <li>手动方式：系统设置 → 网络 → 代理，HTTP 与 HTTPS 代理都填上面的服务器与端口。</li>
+                <li>
+                  首次抓 HTTPS 时浏览器会报证书告警：先把 CA 证书装进系统信任链（
+                  <Button type="link" size="small" style={{ padding: 0 }} onClick={() => void window.ecap.revealCert()}>
+                    在访达/资源管理器中定位证书文件
+                  </Button>
+                  ，macOS 双击导入钥匙串并设为始终信任）。
+                </li>
+              </>
+            )}
+          </ol>
+        </section>
+
+        <section className="onboarding__section">
+          <h3>④ 连通性检查</h3>
+          {sessions.length > 0 ? (
+            <Alert type="success" showIcon message={`已捕获 ${sessions.length} 条会话，抓包工作正常`} />
+          ) : (
+            <Alert
+              type="info"
+              showIcon
+              message="还没有流量进来"
+              description={
+                <ul style={{ paddingLeft: 18, margin: 0 }}>
+                  <li>手机和电脑是否在同一 Wi-Fi（路由器的「AP 隔离」会挡掉）</li>
+                  <li>代理是否已设置为手动模式且端口无误</li>
+                  <li>是否装了证书并（iOS）打开了信任开关</li>
+                  <li>电脑防火墙是否放行了本应用</li>
+                </ul>
+              }
+            />
+          )}
+        </section>
+      </div>
+    </Drawer>
+  );
+};
+
+export default OnboardingDrawer;

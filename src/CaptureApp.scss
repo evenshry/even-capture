@@ -1,0 +1,20 @@
+// ============================================================
+// 抓包主界面布局 —— 沿用 etools「墨骨朱魂」体系
+// ============================================================
+.capture-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  animation: etFadeInUp 0.4s var(--et-transition-slow) both;
+}
+
+.capture-app__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+
+  // 左列表 + 右详情分栏
+  > * {
+    min-width: 0;
+  }
+}
