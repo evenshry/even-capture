@@ -164,17 +164,14 @@ export interface BreakpointReleasePayload {
   bodyB64?: string | null;
 }
 
-// —— 会话持久化 / 历史 ——
+// —— preload 桥接：暴露到 window.ecap 的接口 ——
 
-export interface HistoryDay {
-  /** YYYY-MM-DD */
-  day: string;
-  sizeBytes: number;
-}
-
-/** preload 暴露到 window.ecap 的桥接口 */
 export interface EcapBridge {
   getStatus(): Promise<ProxyStatus>;
+  /** 开启监听（默认不启动，由用户显式开启） */
+  startListener(): Promise<ProxyStatus>;
+  /** 停止监听（接管系统代理中会先自动恢复用户网络） */
+  stopListener(): Promise<ProxyStatus>;
   setPaused(paused: boolean): Promise<void>;
   clearSessions(): Promise<void>;
   toggleSystemProxy(enable: boolean): Promise<SystemProxyResult>;
@@ -186,17 +183,10 @@ export interface EcapBridge {
   openExternal(url: string): Promise<void>;
   revealCert(): Promise<void>;
 
-  /** 启动时加载持久化的最近会话（环形缓冲尾部） */
-  getSessions(): Promise<CaptureSession[]>;
   /** 设置抓包范围（include/exclude host 后缀；空数组 = 不过滤） */
   setScope(scope: ScopeSetting): Promise<void>;
   /** 经代理重放一个会话（产生带 replay 标记的新会话） */
   replay(session: CaptureSession): Promise<ReplayResult>;
-
-  /** 历史会话：列出可回看的日期 */
-  listHistoryDays(): Promise<HistoryDay[]>;
-  /** 加载某天的全部会话（结果经 onHistoryLoaded 事件返回） */
-  loadHistoryDay(day: string): Promise<void>;
 
   setRewriteRules(rules: RewriteRule[]): Promise<void>;
   setThrottle(setting: ThrottleSetting): Promise<void>;
@@ -208,8 +198,6 @@ export interface EcapBridge {
   onSessionNew(cb: (s: CaptureSession) => void): () => void;
   onSessionUpdate(cb: (s: CaptureSession) => void): () => void;
   onStatus(cb: (s: ProxyStatus) => void): () => void;
-  /** 历史会话加载完成（loadHistoryDay 的结果） */
-  onHistoryLoaded(cb: (sessions: CaptureSession[]) => void): () => void;
   /** 断点挂起事件（需要用户裁决） */
   onBreakpointHold(cb: (h: BreakpointHold) => void): () => void;
 }

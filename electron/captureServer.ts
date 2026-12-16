@@ -22,7 +22,6 @@ import {
   type BreakpointReleasePayload,
   type BreakpointSetting,
   type CaptureSession,
-  type HistoryDay,
   type ProxyClient,
   type ProxyStatus,
   type ReplayResult,
@@ -34,7 +33,6 @@ import {
 } from "../shared/capture";
 import { ensureCa, getLeafPems, leafPaths, type CaMaterial } from "./ca";
 import { hostMatchesAny } from "../shared/hostMatch";
-import { SessionStore } from "./sessionStore";
 import { TunnelThroughUpstreamAgent } from "./upstreamAgent";
 
 /** 单侧 body 上限，超出截断（base64 记录） */
@@ -109,7 +107,6 @@ export class CaptureServer extends EventEmitter {
   private wsRecords = new Map<unknown, WsRecord>();
   private holds = new Map<string, Hold>();
   private sessions: CaptureSession[] = [];
-  private store = new SessionStore();
   private paused = false;
   private seq = 0;
   private caDir = "";
@@ -140,10 +137,6 @@ export class CaptureServer extends EventEmitter {
 
   isPaused(): boolean {
     return this.paused;
-  }
-
-  setPersistenceDir(dir: string): void {
-    this.store.setDir(dir);
   }
 
   setScope(scope: ScopeSetting): void {
@@ -184,21 +177,6 @@ export class CaptureServer extends EventEmitter {
     } else {
       proxyAny.httpsAgent = this.defaultAgents.https;
     }
-  }
-
-  // —— 持久化 / 历史 ——
-
-  getRecentSessions(): CaptureSession[] {
-    return this.store.loadRecent();
-  }
-
-  listHistoryDays(): HistoryDay[] {
-    return this.store.listDays();
-  }
-
-  loadHistoryDay(day: string): void {
-    const sessions = this.store.loadDay(day);
-    this.emit("history:loaded", sessions);
   }
 
   // —— 请求重放 ——
@@ -488,7 +466,10 @@ export class CaptureServer extends EventEmitter {
     }
     this.proxy = null;
     this.portal = null;
-    this.store.closeStream();
+    // 挂起中的会话/断点/WS 记录随监听关闭一并清理
+    this.pending.clear();
+    this.holds.clear();
+    this.wsRecords.clear();
     this.emitChanged();
   }
 
@@ -1033,7 +1014,6 @@ export class CaptureServer extends EventEmitter {
     if (this.sessions.length > MAX_SESSIONS) {
       this.sessions.splice(0, this.sessions.length - MAX_SESSIONS);
     }
-    this.store.append(session);
     this.emit("session:update", session);
     this.emitChanged();
   }

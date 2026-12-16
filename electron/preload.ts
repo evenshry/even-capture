@@ -7,7 +7,6 @@ import type {
   BreakpointReleasePayload,
   BreakpointSetting,
   CaptureSession,
-  HistoryDay,
   ProxyStatus,
   ReplayResult,
   RewriteRule,
@@ -25,6 +24,8 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 
 const bridge = {
   getStatus: (): Promise<ProxyStatus> => ipcRenderer.invoke("ecap:get-status"),
+  startListener: (): Promise<ProxyStatus> => ipcRenderer.invoke("ecap:start-listener"),
+  stopListener: (): Promise<ProxyStatus> => ipcRenderer.invoke("ecap:stop-listener"),
   setPaused: (paused: boolean): Promise<void> => ipcRenderer.invoke("ecap:set-paused", paused),
   clearSessions: (): Promise<void> => ipcRenderer.invoke("ecap:clear-sessions"),
   toggleSystemProxy: (enable: boolean): Promise<SystemProxyResult> =>
@@ -37,12 +38,9 @@ const bridge = {
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("ecap:open-external", url),
   revealCert: (): Promise<void> => ipcRenderer.invoke("ecap:reveal-cert"),
 
-  getSessions: (): Promise<CaptureSession[]> => ipcRenderer.invoke("ecap:get-sessions"),
   setScope: (scope: ScopeSetting): Promise<void> => ipcRenderer.invoke("ecap:set-scope", scope),
   replay: (session: CaptureSession): Promise<ReplayResult> =>
     ipcRenderer.invoke("ecap:replay", session),
-  listHistoryDays: (): Promise<HistoryDay[]> => ipcRenderer.invoke("ecap:list-history-days"),
-  loadHistoryDay: (day: string): Promise<void> => ipcRenderer.invoke("ecap:load-history-day", day),
 
   setRewriteRules: (rules: RewriteRule[]): Promise<void> =>
     ipcRenderer.invoke("ecap:set-rewrite-rules", rules),
@@ -58,8 +56,6 @@ const bridge = {
   onSessionNew: (cb: (s: CaptureSession) => void) => subscribe("ecap:session-new", cb),
   onSessionUpdate: (cb: (s: CaptureSession) => void) => subscribe("ecap:session-update", cb),
   onStatus: (cb: (s: ProxyStatus) => void) => subscribe("ecap:status", cb),
-  onHistoryLoaded: (cb: (sessions: CaptureSession[]) => void) =>
-    subscribe("ecap:history-loaded", cb),
   onBreakpointHold: (cb: (h: BreakpointHold) => void) => subscribe("ecap:breakpoint-hold", cb),
 };
 

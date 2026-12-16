@@ -81,6 +81,9 @@ function createWindow(): void {
 }
 
 async function startProxy(): Promise<ProxyStatus> {
+  if (server!.buildStatus().running) {
+    return server!.buildStatus(); // 已在监听，避免重复启动
+  }
   const caDir = path.join(app.getPath("userData"), "ca");
   let lastError: string | null = null;
   for (let i = 0; i < PORT_ATTEMPTS; i++) {
@@ -98,8 +101,28 @@ async function startProxy(): Promise<ProxyStatus> {
   return server!.buildStatus(lastError ?? "代理启动失败");
 }
 
+/** 停止监听：先恢复用户网络（系统代理接管中则先还原），再关闭端口监听 */
+async function stopProxy(): Promise<ProxyStatus> {
+  if (systemProxyTakenOver) {
+    const recovered = await toggleSystemProxy(false, "", 0);
+    systemProxyTakenOver = recovered.enabled;
+  }
+  server?.stop();
+  return server!.buildStatus();
+}
+
 function registerIpc(): void {
   ipcMain.handle("ecap:get-status", () => server!.buildStatus());
+  ipcMain.handle("ecap:start-listener", async () => {
+    const st = await startProxy();
+    broadcast("ecap:status", st);
+    return st;
+  });
+  ipcMain.handle("ecap:stop-listener", async () => {
+    const st = await stopProxy();
+    broadcast("ecap:status", st);
+    return st;
+  });
   ipcMain.handle("ecap:set-paused", (_e, paused: boolean) => {
     server!.setPaused(paused);
   });
@@ -125,16 +148,11 @@ function registerIpc(): void {
     shell.showItemInFolder(st.caPath);
   });
 
-  // —— 会话 / 历史 / 抓包控制 ——
-  ipcMain.handle("ecap:get-sessions", () => server!.getRecentSessions());
+  // —— 会话 / 抓包控制 ——
   ipcMain.handle("ecap:set-scope", (_e, scope: ScopeSetting) => {
     server!.setScope(scope);
   });
   ipcMain.handle("ecap:replay", (_e, session: CaptureSession) => server!.replay(session));
-  ipcMain.handle("ecap:list-history-days", () => server!.listHistoryDays());
-  ipcMain.handle("ecap:load-history-day", (_e, day: string) => {
-    server!.loadHistoryDay(day);
-  });
   ipcMain.handle("ecap:set-rewrite-rules", (_e, rules: RewriteRule[]) => {
     server!.setRewriteRules(rules);
   });
@@ -176,11 +194,17 @@ function registerIpc(): void {
 
 app.whenReady().then(async () => {
   initSystemProxyBackupDir(app.getPath("userData"));
-  // 上次可能崩溃退出：快照文件还在说明系统代理仍被接管，开关与退出恢复都以此为据
-  systemProxyTakenOver = isSystemProxyTakenOver();
+  // 上次可能崩溃/强制退出：快照残留说明系统代理仍指向本应用端口。
+  // 启动时立即自动恢复用户原设置（安全优先）——任何残留都不能卡住用户网络；
+  // 正常退出时 before-quit 已恢复并删除快照，不会走到这里。
+  if (isSystemProxyTakenOver()) {
+    const recovered = await toggleSystemProxy(false, "", 0);
+    systemProxyTakenOver = recovered.enabled;
+  } else {
+    systemProxyTakenOver = false;
+  }
 
   server = new CaptureServer();
-  server.setPersistenceDir(path.join(app.getPath("userData"), "sessions"));
   server.on("session:new", (s: CaptureSession) => broadcast("ecap:session-new", s));
   server.on("session:update", (s: CaptureSession) => broadcast("ecap:session-update", s));
   server.on("status", (st: ProxyStatus) => broadcast("ecap:status", st));
@@ -190,7 +214,9 @@ app.whenReady().then(async () => {
   server.on("breakpoint:hold", (hold: unknown) => broadcast("ecap:breakpoint-hold", hold));
 
   registerIpc();
-  await startProxy();
+  // 默认不监听：由用户在界面上点「开启监听」才开始抓包；
+  // 只推送一次初始状态（running: false）供 UI 渲染
+  broadcast("ecap:status", server.buildStatus());
   createWindow();
 
   app.on("activate", () => {

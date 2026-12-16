@@ -137,6 +137,11 @@ async function macEnable(host: string, port: number): Promise<SystemProxyResult>
 }
 
 async function macDisable(): Promise<SystemProxyResult> {
+  // 未接管过（无快照）绝不能动用户的代理设置——此时点"关闭"应是无操作，
+  // 否则会把用户自己配置的代理一并清掉
+  if (!readSnapshot()) {
+    return { ok: true, detail: "系统代理未被本应用接管，无需恢复", enabled: false };
+  }
   const services = await macActiveServices();
   if (services.length === 0) {
     return { ok: false, detail: "未找到有 IP 的网络服务", enabled: readSnapshot() !== null };
@@ -197,6 +202,10 @@ async function winEnable(host: string, port: number): Promise<SystemProxyResult>
 }
 
 async function winDisable(): Promise<SystemProxyResult> {
+  // 未接管过（无快照）时绝不能动用户的注册表代理设置
+  if (!readSnapshot()) {
+    return { ok: true, detail: "系统代理未被本应用接管，无需恢复", enabled: false };
+  }
   const snap = readSnapshot();
   const prevRaw = snap?.entries["proxy"];
   if (prevRaw) {
