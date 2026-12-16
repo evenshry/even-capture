@@ -15,6 +15,7 @@ const bridge = {
   setPaused: (paused: boolean): Promise<void> => ipcRenderer.invoke("ecap:set-paused", paused),
   clearSessions: (): Promise<void> => ipcRenderer.invoke("ecap:clear-sessions"),
   toggleSystemProxy: (enable: boolean) => ipcRenderer.invoke("ecap:toggle-system-proxy", enable),
+  getSystemProxy: (): Promise<boolean> => ipcRenderer.invoke("ecap:get-system-proxy"),
   saveFile: (name: string, content: string): Promise<string | null> =>
     ipcRenderer.invoke("ecap:save-file", name, content),
   saveBinary: (name: string, base64: string): Promise<string | null> =>

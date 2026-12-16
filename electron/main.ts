@@ -7,7 +7,11 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import * as path from "path";
 import { CaptureServer } from "./captureServer";
-import { toggleSystemProxy } from "./systemProxy";
+import {
+  initSystemProxyBackupDir,
+  isSystemProxyTakenOver,
+  toggleSystemProxy,
+} from "./systemProxy";
 import type { CaptureSession, ProxyStatus } from "../shared/capture";
 
 const PREFERRED_PORT = 8899;
@@ -15,6 +19,9 @@ const PORT_ATTEMPTS = 10; // 8899..8908
 
 let mainWindow: BrowserWindow | null = null;
 let server: CaptureServer | null = null;
+/** 系统代理是否处于本应用接管态：决定退出时是否需要恢复 */
+let systemProxyTakenOver = false;
+let quitting = false;
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
 
@@ -30,7 +37,8 @@ function createWindow(): void {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false, // preload 需要 require("electron") 完整 API
+      // preload 只用 contextBridge/ipcRenderer，沙箱模式下即可工作
+      sandbox: true,
     },
   });
 
@@ -48,9 +56,11 @@ function createWindow(): void {
     mainWindow = null;
   });
 
-  // 外链一律走系统浏览器
+  // 外链一律走系统浏览器（仅 http/https）
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) {
+      void shell.openExternal(url);
+    }
     return { action: "deny" };
   });
 }
@@ -87,13 +97,19 @@ function registerIpc(): void {
   ipcMain.handle("ecap:clear-sessions", () => {
     server!.clearSessions();
   });
-  ipcMain.handle("ecap:toggle-system-proxy", (_e, enable: boolean) => {
+  ipcMain.handle("ecap:toggle-system-proxy", async (_e, enable: boolean) => {
     const st = server!.buildStatus();
     const host = st.lanAddresses[0] ?? "127.0.0.1";
-    return toggleSystemProxy(enable, host, st.port);
+    const result = await toggleSystemProxy(enable, host, st.port);
+    systemProxyTakenOver = result.enabled;
+    return result;
   });
+  ipcMain.handle("ecap:get-system-proxy", () => isSystemProxyTakenOver());
   ipcMain.handle("ecap:open-external", (_e, url: string) => {
-    void shell.openExternal(url);
+    // 只放行 http/https，防止 file:// 等任意协议被 shell.openExternal 执行
+    if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+      void shell.openExternal(url);
+    }
   });
   ipcMain.handle("ecap:reveal-cert", () => {
     const st = server!.buildStatus();
@@ -124,6 +140,10 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(async () => {
+  initSystemProxyBackupDir(app.getPath("userData"));
+  // 上次可能崩溃退出：快照文件还在说明系统代理仍被接管，开关与退出恢复都以此为据
+  systemProxyTakenOver = isSystemProxyTakenOver();
+
   server = new CaptureServer();
   server.on("session:new", (s: CaptureSession) => broadcast("ecap:session-new", s));
   server.on("session:update", (s: CaptureSession) => broadcast("ecap:session-update", s));
@@ -143,12 +163,22 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
-  // 系统代理若被接管，退出前恢复，避免用户断网
-  if (server) {
-    const st = server.buildStatus();
-    const host = st.lanAddresses[0] ?? "127.0.0.1";
-    void toggleSystemProxy(false, host, st.port);
-    server.stop();
-  }
+app.on("before-quit", (event) => {
+  if (quitting || !systemProxyTakenOver) return;
+  // 只有接管过系统代理才需要恢复；用户从未开启过开关时绝不触碰系统代理，
+  // 避免清掉用户自己配置的代理
+  quitting = true;
+  event.preventDefault();
+  void (async () => {
+    try {
+      const st = server?.buildStatus();
+      if (st) {
+        const host = st.lanAddresses[0] ?? "127.0.0.1";
+        await toggleSystemProxy(false, host, st.port);
+      }
+    } finally {
+      server?.stop();
+      app.exit(0);
+    }
+  })();
 });
