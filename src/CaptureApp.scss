@@ -5,6 +5,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
   animation: etFadeInUp 0.4s var(--et-transition-slow) both;
 }
 
@@ -13,9 +14,10 @@
   min-height: 0;
   display: flex;
 
-  // 左列表 + 右详情分栏
+  // 左列表 + 右详情分栏（min-height:0 防止内容撑破容器高度）
   > * {
     min-width: 0;
+    min-height: 0;
   }
 }
 

@@ -5,7 +5,7 @@ import SessionList from "@/views/SessionList";
 import SessionDetail from "@/views/SessionDetail";
 import OnboardingDrawer from "@/views/OnboardingDrawer";
 import BreakpointModal from "@/views/BreakpointModal";
-import type { BreakpointHold, CaptureSession } from "@shared/capture";
+import type { BreakpointHold } from "@shared/capture";
 import { useCaptureStore } from "@/store/useCaptureStore";
 import { useFilteredSessions } from "@/hooks/useFilteredSessions";
 import "./CaptureApp.scss";
@@ -19,7 +19,6 @@ const CaptureApp = () => {
   const pushSession = useCaptureStore((s) => s.pushSession);
   const patchSession = useCaptureStore((s) => s.patchSession);
   const setStatus = useCaptureStore((s) => s.setStatus);
-  const replaceSessions = useCaptureStore((s) => s.replaceSessions);
   const select = useCaptureStore((s) => s.select);
   const selectedId = useCaptureStore((s) => s.selectedId);
   const sessions = useCaptureStore((s) => s.sessions);
@@ -40,18 +39,8 @@ const CaptureApp = () => {
       window.ecap.onSessionNew(pushSession),
       window.ecap.onSessionUpdate(patchSession),
       window.ecap.onStatus(setStatus),
-      window.ecap.onHistoryLoaded((list: CaptureSession[]) => replaceSessions(list)),
       window.ecap.onBreakpointHold((h: BreakpointHold) => setHolds((prev) => [...prev, h])),
     ];
-    // 重启恢复：加载持久化的最近会话（失败不影响抓包）
-    void window.ecap
-      .getSessions()
-      .then((list: CaptureSession[]) => {
-        if (list.length > 0 && useCaptureStore.getState().sessions.length === 0) {
-          replaceSessions(list);
-        }
-      })
-      .catch(() => undefined);
     // 本地设置同步给主进程
     void window.ecap.setScope(settings.scope);
     void window.ecap.setThrottle(settings.throttle);
@@ -117,7 +106,8 @@ const CaptureApp = () => {
   listWidthRef.current = listWidth;
 
   const selected = sessions.find((s) => s.id === selectedId) ?? null;
-  const proxyError = status && !status.running ? status.error ?? "代理未启动" : null;
+  // 默认不监听是正常状态，只有「开启监听」失败（有 error）才报警
+  const proxyError = status && !status.running && status.error ? status.error : null;
 
   return (
     <div className="capture-app">
@@ -127,8 +117,9 @@ const CaptureApp = () => {
           type="error"
           showIcon
           banner
-          message={`代理异常：${proxyError}`}
-          description="请重启应用，或检查端口占用后重试"
+          closable
+          message={`监听开启失败：${proxyError}`}
+          description="可能是端口被占用，请重试或更换端口后再次点击「开启监听」"
         />
       )}
       <div className="capture-app__body">

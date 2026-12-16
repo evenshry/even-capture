@@ -2,11 +2,12 @@
 // 会话详情面板
 // ============================================================
 .session-detail {
-  width: 46%;
-  max-width: 720px;
+  // 跟随分栏拖拽铺满右侧剩余空间
+  flex: 1;
   min-width: 380px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--et-bg-card);
   animation: etFadeIn 0.25s ease both;
 }
@@ -72,7 +73,10 @@
   min-height: 0;
   padding: 0 var(--et-sp-3);
 
+  // 打通 Tabs 内部高度链：holder 受限于 tabs 剩余空间，滚动发生在 holder 上
   .ant-tabs-content-holder {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
     padding-bottom: var(--et-sp-3);
   }

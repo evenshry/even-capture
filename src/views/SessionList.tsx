@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { App as AntApp, Button, Dropdown, Empty, Input, Popover, Select, Space, Switch, Table } from "antd";
+import { App as AntApp, Button, Dropdown, Empty, Input, Popconfirm, Popover, Select, Space, Switch, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { InputRef, MenuProps } from "antd";
 import {
+  ClearOutlined,
   CopyOutlined,
   FilterOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  PoweroffOutlined,
   RedoOutlined,
   SearchOutlined,
   VerticalAlignBottomOutlined,
@@ -56,7 +60,56 @@ const SessionList: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<InputRef | null>(null);
 
-  // 跟随最新：新会话到达时滚到底部；用户向上滚动则自动暂停跟随
+  // —— 主控（开启/暂停/继续/停止）与清空、统计 ——
+  const status = useCaptureStore((s) => s.status);
+  const setPaused = useCaptureStore((s) => s.setPaused);
+  const clearSessions = useCaptureStore((s) => s.clearSessions);
+  const undoClear = useCaptureStore((s) => s.undoClear);
+  const dismissUndo = useCaptureStore((s) => s.dismissUndo);
+  const undoAvailable = useCaptureStore((s) => s.undoBackup !== null);
+  const listening = status?.running ?? false;
+  const [listenerBusy, setListenerBusy] = useState(false);
+
+  const handlePause = async (next: boolean): Promise<void> => {
+    setPaused(next);
+    await window.ecap.setPaused(next);
+  };
+
+  const toggleListener = async (): Promise<void> => {
+    setListenerBusy(true);
+    try {
+      if (listening) {
+        await window.ecap.stopListener();
+        setPaused(false);
+        message.success("已停止监听，网络已恢复");
+      } else {
+        const st = await window.ecap.startListener();
+        if (st.running) {
+          message.success(`监听已开启（:${st.port}），开始抓包`);
+        } else {
+          message.error(st.error ?? "监听开启失败");
+        }
+      }
+    } finally {
+      setListenerBusy(false);
+    }
+  };
+
+  const mainAction = !listening
+    ? { label: "开启监听", icon: <PlayCircleOutlined />, onClick: toggleListener }
+    : paused
+      ? { label: "继续采集", icon: <PlayCircleOutlined />, onClick: () => void handlePause(false) }
+      : { label: "暂停采集", icon: <PauseCircleOutlined />, onClick: () => void handlePause(true) };
+
+  const handleClear = (): void => {
+    clearSessions();
+    void window.ecap.clearSessions();
+    message.info("已清空会话，5 秒内可撤销");
+    window.setTimeout(() => dismissUndo(), 5000);
+  };
+
+  // 跟随最新：新会话到达时滚到底部；用户滚轮/触摸立即停止跟随，
+  // 滚回底部则恢复跟随（否则高频流量下自动拉底会和手动滚动打架，表现为滚不动）
   useEffect(() => {
     const el = scrollRef.current?.querySelector(".ant-table-body") as HTMLElement | null;
     if (!el) return;
@@ -70,9 +123,31 @@ const SessionList: React.FC = () => {
       const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
       setFollow(atBottom);
     };
+    const onUserScroll = (): void => setFollow(false);
     el.addEventListener("scroll", onScroll);
-    return () => el.removeEventListener("scroll", onScroll);
+    el.addEventListener("wheel", onUserScroll, { passive: true });
+    el.addEventListener("touchmove", onUserScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", onUserScroll);
+      el.removeEventListener("touchmove", onUserScroll);
+    };
   }, [sessions.length]);
+
+  // 表格 body 高度随容器测量（antd scroll.y 需要数字，calc(100%) 无法解析导致表格铺不满）
+  const [tableHeight, setTableHeight] = useState(480);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = (): void => {
+      const header = el.querySelector(".ant-table-header") as HTMLElement | null;
+      setTableHeight(el.clientHeight - (header?.offsetHeight ?? 39));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // 全局快捷键：Cmd/Ctrl+K 聚焦搜索
   useEffect(() => {
@@ -201,6 +276,32 @@ const SessionList: React.FC = () => {
   return (
     <section className="session-list">
       <div className="session-list__toolbar">
+        <Popconfirm title="清空全部会话？" okText="清空" cancelText="取消" onConfirm={handleClear}>
+          <Button icon={<ClearOutlined />} disabled={sessions.length === 0 && !undoAvailable}>
+            清空
+          </Button>
+        </Popconfirm>
+        {undoAvailable && (
+          <Button size="small" type="primary" ghost onClick={undoClear}>
+            撤销清空
+          </Button>
+        )}
+        <Button
+          type={listening && !paused ? "default" : "primary"}
+          danger={listening && !paused}
+          icon={mainAction.icon}
+          loading={listenerBusy}
+          onClick={mainAction.onClick}
+        >
+          {mainAction.label}
+        </Button>
+        {listening && (
+          <Popconfirm title="停止监听？" description="将恢复系统代理并停止抓包" okText="停止" cancelText="取消" onConfirm={() => void toggleListener()}>
+            <Button danger icon={<PoweroffOutlined />} loading={listenerBusy}>
+              停止
+            </Button>
+          </Popconfirm>
+        )}
         <Input
           allowClear
           prefix={<SearchOutlined />}
@@ -208,6 +309,7 @@ const SessionList: React.FC = () => {
           value={query}
           ref={searchRef}
           onChange={(e) => setQuery(e.target.value)}
+          style={{ flex: 1, minWidth: 160 }}
         />
         <Popover
           trigger="click"
@@ -274,8 +376,9 @@ const SessionList: React.FC = () => {
             { label: "未完成", value: "pending" },
           ]}
         />
-        <span className="session-list__count">
-          {filtered.length}/{stats.total}
+        <span className="session-list__count" title={`响应总字节 ${formatBytes(stats.bytes)}`}>
+          {filtered.length}/{stats.total} 会话
+          {stats.errors > 0 && <em className="session-list__stat-err">{stats.errors} 错误</em>}
         </span>
         <Switch
           size="small"
@@ -294,7 +397,7 @@ const SessionList: React.FC = () => {
       <div className="session-list__table" ref={scrollRef}>
         {sessions.length === 0 && !paused ? (
           <div className="session-list__empty">
-            <Empty description="暂无流量。点击右上角「证书引导」配置代理后即可抓包" />
+            <Empty description="暂无流量。点击顶部「开启监听」并按「证书引导」配置代理后即可抓包" />
           </div>
         ) : (
           <>
@@ -314,7 +417,7 @@ const SessionList: React.FC = () => {
                   setMenu({ x: e.clientX, y: e.clientY, session: r });
                 },
               })}
-              scroll={{ y: "calc(100% - 36px)", x: "max-content" }}
+              scroll={{ y: Math.max(120, tableHeight), x: "max-content" }}
             />
             {paused && (
               <div className="session-list__overlay">已暂停采集 — 点击顶部「继续」恢复</div>
