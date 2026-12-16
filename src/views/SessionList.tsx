@@ -4,7 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import { SearchOutlined } from "@ant-design/icons";
 import type { CaptureSession } from "@shared/capture";
 import { useCaptureStore, type StatusFilter } from "@/store/useCaptureStore";
-import { filterSessions, statusClassOf, summarize } from "@/utils/filters";
+import { filterSessions, statusClassOf } from "@/utils/filters";
 import { contentTypeOf, formatBytes, formatDuration, formatTime, methodClassOf, base64ByteSize } from "@/utils/format";
 import "./SessionList.scss";
 
@@ -35,7 +35,7 @@ const SessionList: React.FC = () => {
     () => filterSessions(sessions, { text: filterText, method: filterMethod, status: filterStatus }),
     [sessions, filterText, filterMethod, filterStatus],
   );
-  const stats = useMemo(() => summarize(sessions), [sessions]);
+  const stats = useCaptureStore((s) => s.stats);
 
   const methods = useMemo(() => [...new Set(sessions.map((s) => s.method))], [sessions]);
 
@@ -140,7 +140,8 @@ const SessionList: React.FC = () => {
             { label: "3xx 跳转", value: "redirect" },
             { label: "4xx 客户端错", value: "clientError" },
             { label: "5xx 服务端错", value: "serverError" },
-            { label: "失败/未完成", value: "pending" },
+            { label: "错误 ERR", value: "error" },
+            { label: "未完成", value: "pending" },
           ]}
         />
         <span className="session-list__count">

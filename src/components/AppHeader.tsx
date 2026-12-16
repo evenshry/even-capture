@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { App as AntApp, Button, Popconfirm, Switch, Tooltip } from "antd";
 import {
   ApiOutlined,
@@ -11,7 +11,7 @@ import {
 import ThemeToggle from "@/components/ThemeToggle";
 import { useCaptureStore } from "@/store/useCaptureStore";
 import { buildHar } from "@/utils/har";
-import { summarize } from "@/utils/filters";
+import { formatBytes } from "@/utils/format";
 import "./AppHeader.scss";
 
 // 头部：品牌 + 代理状态 + 系统代理开关 + 引导/导出/清空 + 主题
@@ -19,17 +19,24 @@ interface AppHeaderProps {
   onOpenOnboarding: () => void;
 }
 
+/** body 总量超过该值时，导出 HAR 前询问是否不含 body（防止渲染端一次性 stringify 数十 MB） */
+const HAR_BODY_LIMIT = 32 * 1024 * 1024;
+
 const AppHeader: React.FC<AppHeaderProps> = ({ onOpenOnboarding }) => {
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const status = useCaptureStore((s) => s.status);
   const sessions = useCaptureStore((s) => s.sessions);
+  const stats = useCaptureStore((s) => s.stats);
   const paused = useCaptureStore((s) => s.paused);
   const setPaused = useCaptureStore((s) => s.setPaused);
   const clearSessions = useCaptureStore((s) => s.clearSessions);
   const [sysProxy, setSysProxy] = useState(false);
   const [sysProxyLoading, setSysProxyLoading] = useState(false);
 
-  const stats = useMemo(() => summarize(sessions), [sessions]);
+  // 开关状态以主进程的接管态为准（窗口重建/刷新后不会错位）
+  useEffect(() => {
+    void window.ecap.getSystemProxy().then(setSysProxy);
+  }, []);
 
   const handlePause = async (next: boolean): Promise<void> => {
     setPaused(next);
@@ -40,16 +47,22 @@ const AppHeader: React.FC<AppHeaderProps> = ({ onOpenOnboarding }) => {
     setSysProxyLoading(true);
     try {
       const result = await window.ecap.toggleSystemProxy(enable);
+      // 以主进程返回的实际接管态为准，避免失败时开关错位
+      setSysProxy(result.enabled);
       if (result.ok) {
-        setSysProxy(enable);
         message.success(result.detail);
       } else {
         message.error(result.detail);
-        return; // 保持开关位置与实际状态一致
       }
     } finally {
       setSysProxyLoading(false);
     }
+  };
+
+  const doExportHar = async (includeBodies: boolean): Promise<void> => {
+    const ts = new Date().toISOString().replace(/[:.]/g, "-");
+    const saved = await window.ecap.saveFile(`even-capture-${ts}.har`, buildHar(sessions, includeBodies));
+    if (saved) message.success(`已导出：${saved}`);
   };
 
   const handleExportHar = async (): Promise<void> => {
@@ -57,9 +70,18 @@ const AppHeader: React.FC<AppHeaderProps> = ({ onOpenOnboarding }) => {
       message.warning("当前没有可导出的会话");
       return;
     }
-    const ts = new Date().toISOString().replace(/[:.]/g, "-");
-    const saved = await window.ecap.saveFile(`even-capture-${ts}.har`, buildHar(sessions));
-    if (saved) message.success(`已导出：${saved}`);
+    if (stats.bytes > HAR_BODY_LIMIT) {
+      modal.confirm({
+        title: "会话 body 总量较大，如何导出？",
+        content: `当前会话 body 约 ${formatBytes(stats.bytes)}，含 body 的 HAR 文件可能很大且导出耗时。`,
+        okText: "导出（不含 body）",
+        cancelText: "导出（含 body）",
+        onOk: () => void doExportHar(false),
+        onCancel: () => void doExportHar(true),
+      });
+      return;
+    }
+    await doExportHar(true);
   };
 
   const handleClear = async (): Promise<void> => {

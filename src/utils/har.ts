@@ -10,18 +10,18 @@ interface HarHeader {
   value: string;
 }
 
-export function buildHar(sessions: CaptureSession[]): string {
+export function buildHar(sessions: CaptureSession[], includeBodies = true): string {
   const log = {
     log: {
       version: "1.2",
       creator: { name: "Even Capture", version: "0.1.0" },
-      entries: sessions.map(toEntry),
+      entries: sessions.map((s) => toEntry(s, includeBodies)),
     },
   };
   return JSON.stringify(log, null, 2);
 }
 
-function toEntry(s: CaptureSession) {
+function toEntry(s: CaptureSession, includeBodies: boolean) {
   const started = new Date(s.startedAt).toISOString();
   const url = new URL(s.url);
   const queryString = [...url.searchParams.entries()].map(([name, value]) => ({ name, value }));
@@ -35,7 +35,7 @@ function toEntry(s: CaptureSession) {
   const mimeType = contentTypeOf(s.responseHeaders) ?? "application/octet-stream";
   let contentText: string | undefined;
   let contentEncoding: "base64" | undefined;
-  if (s.responseBody) {
+  if (includeBodies && s.responseBody) {
     if (isTextMime(mimeType)) {
       const text = base64ToText(s.responseBody);
       if (text !== null) contentText = text;
@@ -58,13 +58,14 @@ function toEntry(s: CaptureSession) {
     request: {
       method: s.method,
       url: s.url,
-      httpVersion: s.protocol === "https" ? "HTTP/1.1" : "HTTP/1.1",
+      // 代理内核按 HTTP/1.1 采集
+      httpVersion: "HTTP/1.1",
       headers: reqHeaders,
       queryString,
       cookies: [] as unknown[],
       headersSize: -1,
       bodySize: reqBodySize,
-      ...(s.requestBody
+      ...(includeBodies && s.requestBody
         ? {
             postData: {
               mimeType: contentTypeOf(s.requestHeaders) ?? "application/octet-stream",

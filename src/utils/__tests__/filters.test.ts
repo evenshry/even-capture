@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSessions, statusClassOf, summarize } from "@/utils/filters";
+import { filterSessions, isFailedSession, statusClassOf } from "@/utils/filters";
 import type { CaptureSession } from "@shared/capture";
 
 function make(overrides: Partial<CaptureSession> = {}): CaptureSession {
@@ -67,15 +67,13 @@ describe("filterSessions", () => {
   });
 });
 
-describe("summarize", () => {
-  it("统计总数/错误数/字节量", () => {
-    const sessions = [
-      make({ id: "1", responseStatus: 200, responseBody: Buffer.from("abcd").toString("base64") }),
-      make({ id: "2", responseStatus: 500 }),
-    ];
-    const r = summarize(sessions);
-    expect(r.total).toBe(2);
-    expect(r.errors).toBe(1);
-    expect(r.bytes).toBe(4);
+describe("isFailedSession", () => {
+  it("错误或 4xx/5xx 算失败，其余不算", () => {
+    expect(isFailedSession(make({ error: "boom" }))).toBe(true);
+    expect(isFailedSession(make({ responseStatus: 404 }))).toBe(true);
+    expect(isFailedSession(make({ responseStatus: 502 }))).toBe(true);
+    expect(isFailedSession(make({ responseStatus: null }))).toBe(false);
+    expect(isFailedSession(make({ responseStatus: 200 }))).toBe(false);
+    expect(isFailedSession(make({ responseStatus: 301 }))).toBe(false);
   });
 });

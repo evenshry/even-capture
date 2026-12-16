@@ -90,4 +90,24 @@ describe("buildHar", () => {
     const har = JSON.parse(buildHar([makeSession({ responseBodyTruncated: true })]));
     expect(har.log.entries[0]._evenCapture.responseBodyTruncated).toBe(true);
   });
+
+  it("includeBodies=false 时不携带 body，仅保留大小与 MIME", () => {
+    const har = JSON.parse(
+      buildHar(
+        [
+          makeSession({
+            method: "POST",
+            requestBody: Buffer.from("a=1").toString("base64"),
+          }),
+        ],
+        false,
+      ),
+    );
+    const entry = har.log.entries[0];
+    expect(entry.request.postData).toBeUndefined();
+    expect(entry.response.content.text).toBeUndefined();
+    expect(entry.response.content.encoding).toBeUndefined();
+    expect(entry.response.content.mimeType).toBe("application/json");
+    expect(entry.response.content.size).toBe(11);
+  });
 });

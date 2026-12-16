@@ -3,7 +3,6 @@
 // ============================================================
 import type { CaptureSession } from "@shared/capture";
 import type { StatusFilter } from "@/store/useCaptureStore";
-import { base64ByteSize } from "./format";
 
 export function statusClassOf(s: CaptureSession): "pending" | "success" | "redirect" | "clientError" | "serverError" | "error" {
   if (s.error) return "error";
@@ -30,12 +29,7 @@ export function filterSessions(
   });
 }
 
-export function summarize(sessions: CaptureSession[]): { total: number; errors: number; bytes: number } {
-  let errors = 0;
-  let bytes = 0;
-  for (const s of sessions) {
-    if (s.error || (s.responseStatus !== null && s.responseStatus >= 400)) errors++;
-    bytes += base64ByteSize(s.responseBody);
-  }
-  return { total: sessions.length, errors, bytes };
+/** 会话是否算"失败"（出错或 4xx/5xx），store 的 stats 增量统计共用此判定 */
+export function isFailedSession(s: CaptureSession): boolean {
+  return s.error !== null || (s.responseStatus !== null && s.responseStatus >= 400);
 }
