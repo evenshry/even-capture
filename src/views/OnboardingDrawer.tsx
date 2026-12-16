@@ -158,6 +158,29 @@ const OnboardingDrawer: React.FC<OnboardingDrawerProps> = ({ open, onClose }) =>
 
         <section className="onboarding__section">
           <h3>④ 连通性检查</h3>
+          {(status?.clients?.length ?? 0) > 0 ? (
+            <Alert
+              type="success"
+              showIcon
+              message="已有设备连上代理"
+              description={
+                <ul style={{ paddingLeft: 18, margin: 0 }}>
+                  {status!.clients.slice(0, 6).map((c) => (
+                    <li key={c.ip}>
+                      {c.ip}
+                      {c.source === "portal" ? "（访问过引导页）" : "（有抓包流量）"}
+                      {sessions.length > 0 && ` · 共 ${sessions.length} 条会话`}
+                    </li>
+                  ))}
+                </ul>
+              }
+              style={{ marginBottom: 12 }}
+            />
+          ) : (
+            <p className="onboarding__hint">
+              在手机浏览器打开 <code>{portalUrl ?? "引导页"}</code>，若页面能打开且下方显示"已捕获会话"，代理即已生效。
+            </p>
+          )}
           {sessions.length > 0 ? (
             <Alert type="success" showIcon message={`已捕获 ${sessions.length} 条会话，抓包工作正常`} />
           ) : (

@@ -1,0 +1,74 @@
+// 调试设置抽屉
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-6, 24px);
+}
+
+.settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-2);
+
+  h3 {
+    margin: 0;
+    font-size: var(--et-fs-sm);
+    display: flex;
+    align-items: center;
+    gap: var(--et-sp-2);
+  }
+}
+
+.settings__hint {
+  margin: 0;
+  font-size: var(--et-fs-xs);
+  color: var(--et-ink-3);
+}
+
+.settings__row {
+  display: flex;
+  align-items: center;
+  gap: var(--et-sp-2);
+
+  > span:first-child {
+    flex-shrink: 0;
+    width: 64px;
+    color: var(--et-ink-2);
+    font-size: var(--et-fs-sm);
+  }
+}
+
+.settings__match {
+  font-family: var(--et-font-mono);
+  font-size: var(--et-fs-xs);
+  color: var(--et-ink-2);
+}
+
+.breakpoint__mono :global(.ant-input),
+textarea.breakpoint__mono {
+  font-family: var(--et-font-mono);
+  font-size: var(--et-fs-xs);
+}
+
+.breakpoint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-3);
+}
+
+.breakpoint__url {
+  font-size: var(--et-fs-xs);
+  font-family: var(--et-font-mono);
+  word-break: break-all;
+}
+
+.breakpoint__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-1);
+}
+
+.breakpoint__label {
+  font-size: var(--et-fs-xs);
+  color: var(--et-ink-3);
+}

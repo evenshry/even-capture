@@ -87,6 +87,19 @@
   color: var(--et-ink-2);
 }
 
+.app-header__sysproxy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--et-radius-full);
+  background: var(--et-brand-soft);
+  color: var(--et-brand);
+  font-size: var(--et-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .app-header__stat {
   font-size: var(--et-fs-xs);
   color: var(--et-ink-3);
