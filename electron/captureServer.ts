@@ -39,8 +39,6 @@ import { TunnelThroughUpstreamAgent } from "./upstreamAgent";
 
 /** 单侧 body 上限，超出截断（base64 记录） */
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** 断点挂起期间缓冲的单侧数据上限，超出放行透传避免无限占用内存 */
-const MAX_HOLD_BYTES = 8 * 1024 * 1024;
 /** 重放超时 */
 const REPLAY_TIMEOUT_MS = 30_000;
 /** WebSocket 帧流的节流刷新间隔 */
@@ -681,16 +679,15 @@ export class CaptureServer extends EventEmitter {
     callback: () => void,
   ): void {
     const req = ctx.clientToProxyRequest;
+    // 完整缓冲挂起的请求体：放行时要原样（或改写后）注入源站请求，
+    // 任何字节丢失都会导致请求损坏；采集展示侧另有 2MB 截断标记
     const chunks: Buffer[] = [];
     let bytes = 0;
     let truncated = false;
     const onData = (chunk: Buffer): void => {
-      if (bytes < MAX_HOLD_BYTES) {
-        chunks.push(chunk);
-        bytes += chunk.length;
-      } else {
-        truncated = true;
-      }
+      chunks.push(chunk);
+      bytes += chunk.length;
+      if (bytes > MAX_BODY_BYTES) truncated = true;
     };
     const onEnd = (): void => {
       req.off("data", onData);
@@ -767,6 +764,11 @@ export class CaptureServer extends EventEmitter {
         }
         if (rule.action.type === "replaceBody" || rule.action.type === "delay") {
           pipeline.mode = "buffer";
+          // replaceBody 会改变 body 长度：必须在响应头发出前告知库，
+          // 否则原 content-length 与改写后长度不一致，客户端解析错乱
+          if (rule.action.type === "replaceBody") {
+            (ctx as unknown as { responseContentPotentiallyModified?: boolean }).responseContentPotentiallyModified = true;
+          }
           callback(null, null);
           return;
         }
@@ -785,13 +787,11 @@ export class CaptureServer extends EventEmitter {
         const chunks: Buffer[] = [];
         let bytes = 0;
         let truncated = false;
+        // 完整缓冲挂起的响应体：放行时要原样（或改写后）写给客户端
         const onData = (chunk: Buffer): void => {
-          if (bytes < MAX_HOLD_BYTES) {
-            chunks.push(chunk);
-            bytes += chunk.length;
-          } else {
-            truncated = true;
-          }
+          chunks.push(chunk);
+          bytes += chunk.length;
+          if (bytes > MAX_BODY_BYTES) truncated = true;
         };
         const onEnd = (): void => {
           res.off("data", onData);
@@ -835,9 +835,11 @@ export class CaptureServer extends EventEmitter {
         return;
       }
       if (pipeline.mode === "buffer") {
-        this.collectChunk(pipeline.chunks, chunk, () => {
+        // 完整缓冲（放行时按序一次性转发），截断只影响采集展示
+        pipeline.chunks.push(chunk);
+        if (pipeline.chunks.reduce((n, b) => n + b.length, 0) > MAX_BODY_BYTES) {
           pipeline.truncated = true;
-        });
+        }
         pipeline.dataCallbacks.push(callback); // 逐个挂起，end 时按序一次性放行
         return;
       }
