@@ -11,13 +11,11 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import { Proxy } from "http-mitm-proxy";
-import type { CaptureSession, ProxyStatus } from "../shared/capture";
-import { ensureCa, getLeafPems, type CaMaterial } from "./ca";
+import { MAX_SESSIONS, type CaptureSession, type ProxyStatus } from "../shared/capture";
+import { ensureCa, getLeafPems, leafPaths, type CaMaterial } from "./ca";
 
 /** 单侧 body 上限，超出截断（base64 记录） */
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** 会话环形缓冲上限 */
-const MAX_SESSIONS = 5000;
 
 interface PendingSession {
   session: CaptureSession;
@@ -78,18 +76,11 @@ export class CaptureServer extends EventEmitter {
     // 必须显式 0.0.0.0：库默认绑 localhost，手机从局域网根本连不上
     this.proxy.listen({ port: preferredPort, host: "0.0.0.0", sslCaDir: caDir, keepAlive: true });
 
-    // 接管动态证书签发：叶子证书由自管 CA 签发
-    const leafFor = (hostname: string): { keyFile: string; certFile: string } => {
-      const pems = getLeafPems(this.ownCa!.caDir, hostname);
-      const safe = hostname.replace(/[^a-zA-Z0-9.-]/g, "_");
-      const keyFile = path.join(this.ownCa!.caDir, "leaves", `${safe}.key.pem`);
-      const certFile = path.join(this.ownCa!.caDir, "leaves", `${safe}.crt.pem`);
-      fs.writeFileSync(keyFile, pems.keyPem, "utf-8");
-      fs.writeFileSync(certFile, pems.crtPem, "utf-8");
-      return { keyFile, certFile };
-    };
+    // 接管动态证书签发：叶子证书由自管 CA 签发。
+    // Required 提供路径（getLeafPems 命中缓存后零磁盘 IO）；文件缺失时 Missing 兜底签发并落盘。
     this.proxy.onCertificateRequired = (hostname, callback) => {
-      callback(null, { ...leafFor(hostname), hosts: [hostname] });
+      const { keyPath, crtPath } = leafPaths(this.ownCa!.caDir, hostname);
+      callback(null, { keyFile: keyPath, certFile: crtPath, hosts: [hostname] });
     };
     this.proxy.onCertificateMissing = (ctx, files, callback) => {
       const hosts = files.hosts ?? [ctx.hostname];
@@ -167,8 +158,19 @@ export class CaptureServer extends EventEmitter {
     }
 
     if (url === "/info" || url.startsWith("/info?")) {
+      // 门户暴露在局域网内，只回必要字段，不泄漏 caPath 等本机路径
+      const st = this.buildStatus();
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify(this.buildStatus()));
+      res.end(
+        JSON.stringify({
+          running: st.running,
+          port: st.port,
+          portalPort: st.portalPort,
+          lanAddresses: st.lanAddresses,
+          caUrl: st.caUrl,
+          paused: st.paused,
+        }),
+      );
       return;
     }
 
@@ -288,27 +290,35 @@ export class CaptureServer extends EventEmitter {
       if (this.sessions.length > MAX_SESSIONS) {
         this.sessions.splice(0, this.sessions.length - MAX_SESSIONS);
       }
+      // 已在 handleRequest 里以 pending 态 push 过（session:new），这里用 update 覆盖，
+      // 否则渲染端会重复追加同一条会话
       this.pending.delete(ctx);
-      this.emit("session:new", pending.session);
+      this.emit("session:update", pending.session);
       this.emitChanged();
       callback();
     });
 
+    // 先以 pending 态入列，完成后经 session:update 收尾
     this.emit("session:new", pending.session);
   }
 
   private handleError(ctx: import("http-mitm-proxy").ProxyContext | null, err: Error & { code?: string }): void {
-    // 连接被对端正常中断（未读 body、连接复用等）不算错误
-    if (err.code === "ECONNRESET" || err.code === "ERR_STREAM_PREMATURE_CLOSE") {
-      return;
-    }
     const pending = ctx ? this.pending.get(ctx) : undefined;
     if (pending) {
-      pending.session.error = err.message ?? String(err);
+      // 请求中断：一律终态收尾，避免渲染端残留永久 pending 的僵尸行与 pending Map 内存泄漏
+      pending.session.error =
+        err.code === "ECONNRESET" || err.code === "ERR_STREAM_PREMATURE_CLOSE"
+          ? "连接被对端中断（未完成）"
+          : err.message ?? String(err);
       pending.session.durationMs = Date.now() - pending.session.startedAt;
-      if (pending.reqChunks.length > 0) {
+      if (pending.reqChunks.length > 0 && pending.session.requestBody === null) {
         pending.session.requestBody = joinBuffers(pending.reqChunks);
         pending.session.requestBodyTruncated = pending.reqTruncated;
+      }
+      // 响应已开始但未读完：保留已收到的部分体
+      if (pending.gotResponseStart && pending.resChunks.length > 0 && pending.session.responseBody === null) {
+        pending.session.responseBody = joinBuffers(pending.resChunks);
+        pending.session.responseBodyTruncated = true;
       }
       this.sessions.push(pending.session);
       if (this.sessions.length > MAX_SESSIONS) {
@@ -317,7 +327,15 @@ export class CaptureServer extends EventEmitter {
       this.pending.delete(ctx);
       this.emit("session:update", pending.session);
       this.emitChanged();
-    } else if (err.code !== "ECONNREFUSED" && err.code !== "ETIMEDOUT") {
+      return;
+    }
+    // 无关联会话的连接噪音（空闲 keep-alive 被重置、上游拒连/超时）不触发状态刷新
+    if (
+      err.code !== "ECONNRESET" &&
+      err.code !== "ERR_STREAM_PREMATURE_CLOSE" &&
+      err.code !== "ECONNREFUSED" &&
+      err.code !== "ETIMEDOUT"
+    ) {
       this.emitChanged();
     }
   }
