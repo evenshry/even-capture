@@ -12,7 +12,16 @@ import {
   isSystemProxyTakenOver,
   toggleSystemProxy,
 } from "./systemProxy";
-import type { CaptureSession, ProxyStatus } from "../shared/capture";
+import type {
+  BreakpointReleasePayload,
+  BreakpointSetting,
+  CaptureSession,
+  ProxyStatus,
+  RewriteRule,
+  ScopeSetting,
+  ThrottleSetting,
+  UpstreamProxySetting,
+} from "../shared/capture";
 
 const PREFERRED_PORT = 8899;
 const PORT_ATTEMPTS = 10; // 8899..8908
@@ -24,6 +33,12 @@ let systemProxyTakenOver = false;
 let quitting = false;
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL;
+
+function broadcast(channel: string, payload: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -63,12 +78,6 @@ function createWindow(): void {
     }
     return { action: "deny" };
   });
-}
-
-function broadcast(channel: string, payload: unknown): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(channel, payload);
-  }
 }
 
 async function startProxy(): Promise<ProxyStatus> {
@@ -115,6 +124,32 @@ function registerIpc(): void {
     const st = server!.buildStatus();
     shell.showItemInFolder(st.caPath);
   });
+
+  // —— 会话 / 历史 / 抓包控制 ——
+  ipcMain.handle("ecap:get-sessions", () => server!.getRecentSessions());
+  ipcMain.handle("ecap:set-scope", (_e, scope: ScopeSetting) => {
+    server!.setScope(scope);
+  });
+  ipcMain.handle("ecap:replay", (_e, session: CaptureSession) => server!.replay(session));
+  ipcMain.handle("ecap:list-history-days", () => server!.listHistoryDays());
+  ipcMain.handle("ecap:load-history-day", (_e, day: string) => {
+    server!.loadHistoryDay(day);
+  });
+  ipcMain.handle("ecap:set-rewrite-rules", (_e, rules: RewriteRule[]) => {
+    server!.setRewriteRules(rules);
+  });
+  ipcMain.handle("ecap:set-throttle", (_e, setting: ThrottleSetting) => {
+    server!.setThrottle(setting);
+  });
+  ipcMain.handle("ecap:set-upstream-proxy", (_e, setting: UpstreamProxySetting) => {
+    server!.setUpstreamProxy(setting);
+  });
+  ipcMain.handle("ecap:set-breakpoints", (_e, setting: BreakpointSetting) => {
+    server!.setBreakpoints(setting);
+  });
+  ipcMain.handle("ecap:release-breakpoint", (_e, payload: BreakpointReleasePayload) => {
+    server!.releaseBreakpoint(payload);
+  });
   ipcMain.handle(
     "ecap:save-file",
     async (_e, name: string, content: string): Promise<string | null> => {
@@ -145,9 +180,14 @@ app.whenReady().then(async () => {
   systemProxyTakenOver = isSystemProxyTakenOver();
 
   server = new CaptureServer();
+  server.setPersistenceDir(path.join(app.getPath("userData"), "sessions"));
   server.on("session:new", (s: CaptureSession) => broadcast("ecap:session-new", s));
   server.on("session:update", (s: CaptureSession) => broadcast("ecap:session-update", s));
   server.on("status", (st: ProxyStatus) => broadcast("ecap:status", st));
+  server.on("history:loaded", (sessions: CaptureSession[]) =>
+    broadcast("ecap:history-loaded", sessions),
+  );
+  server.on("breakpoint:hold", (hold: unknown) => broadcast("ecap:breakpoint-hold", hold));
 
   registerIpc();
   await startProxy();
