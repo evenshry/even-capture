@@ -71,6 +71,17 @@ export function base64ToText(b64: string): string | null {
   }
 }
 
+/** utf8 文本 → base64 */
+export function textToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+
 export type BodyKind = "empty" | "json" | "text" | "image" | "binary";
 
 /** 根据 content-type + base64 body 判定展示方式 */

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildHar } from "@/utils/har";
+import { buildHar, parseHar } from "@/utils/har";
 import type { CaptureSession } from "@shared/capture";
 
 function makeSession(overrides: Partial<CaptureSession> = {}): CaptureSession {
   return {
     id: "s1",
+    seq: 0,
     startedAt: new Date("2026-12-16T06:00:00Z").getTime(),
     durationMs: 123,
     method: "GET",
@@ -109,5 +110,55 @@ describe("buildHar", () => {
     expect(entry.response.content.encoding).toBeUndefined();
     expect(entry.response.content.mimeType).toBe("application/json");
     expect(entry.response.content.size).toBe(11);
+  });
+
+  it("parseHar：明文与 base64 内容都能还原为会话", () => {
+    const har = JSON.stringify({
+      log: {
+        version: "1.2",
+        entries: [
+          {
+            startedDateTime: "2026-12-16T06:00:00.000Z",
+            time: 42,
+            request: {
+              method: "POST",
+              url: "https://api.example.com/v1/login?x=1",
+              headers: [{ name: "content-type", value: "application/json" }],
+              postData: { text: '{"u":"a"}' },
+            },
+            response: {
+              status: 200,
+              statusText: "OK",
+              headers: [{ name: "content-type", value: "application/json" }],
+              content: { text: '{"ok":true}', mimeType: "application/json" },
+            },
+          },
+          {
+            request: { method: "GET", url: "https://cdn.example.com/img.png" },
+            response: {
+              status: 200,
+              content: {
+                text: Buffer.from([0x89, 0x50]).toString("base64"),
+                encoding: "base64",
+              },
+            },
+          },
+        ],
+      },
+    });
+    const sessions = parseHar(har);
+    expect(sessions).toHaveLength(2);
+    expect(sessions[0].method).toBe("POST");
+    expect(sessions[0].host).toBe("api.example.com");
+    expect(sessions[0].path).toBe("/v1/login?x=1");
+    // 明文 request body 被编码为 base64
+    expect(Buffer.from(sessions[0].requestBody!, "base64").toString()).toBe('{"u":"a"}');
+    // base64 标记的响应体原样保留
+    expect(sessions[1].responseBody).toBe(Buffer.from([0x89, 0x50]).toString("base64"));
+  });
+
+  it("parseHar：损坏输入返回空数组", () => {
+    expect(parseHar("not-json{")).toEqual([]);
+    expect(parseHar("{}")).toEqual([]);
   });
 });

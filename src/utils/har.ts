@@ -1,9 +1,91 @@
 // ============================================================
-// HAR 1.2 导出 —— 供 Chrome DevTools / Charles / mitmproxy 复用分析
+// HAR 1.2 导出/导入 —— 供 Chrome DevTools / Charles / mitmproxy 复用分析
 // 纯函数，可独立单测
 // ============================================================
 import type { CaptureSession } from "@shared/capture";
-import { base64ToText, base64ByteSize, contentTypeOf, isTextMime, looksLikeJson } from "./format";
+import { base64ToText, base64ByteSize, contentTypeOf, isTextMime, looksLikeJson, textToBase64 } from "./format";
+
+// —— HAR 导入（回看外部工具导出的包） ——
+
+interface HarEntry {
+  startedDateTime?: string;
+  time?: number;
+  request?: { method?: string; url?: string; headers?: HarHeader[]; postData?: { text?: string } };
+  response?: {
+    status?: number;
+    statusText?: string;
+    headers?: HarHeader[];
+    content?: { text?: string; encoding?: string };
+  };
+}
+
+/** 解析 HAR 1.2 文本为会话列表；解析失败返回空数组 */
+export function parseHar(text: string): CaptureSession[] {
+  let entries: HarEntry[];
+  try {
+    const har = JSON.parse(text) as { log?: { entries?: HarEntry[] } };
+    entries = har?.log?.entries ?? [];
+  } catch {
+    return [];
+  }
+  return entries.map((e, i) => {
+    const url = e.request?.url ?? "";
+    let host = "";
+    let path = "/";
+    let protocol: "http" | "https" = "http";
+    try {
+      const u = new URL(url);
+      host = u.host;
+      path = u.pathname + u.search;
+      protocol = u.protocol === "https:" ? "https" : "http";
+    } catch {
+      /* keep defaults */
+    }
+    const reqText = e.request?.postData?.text;
+    let reqBody: string | null = null;
+    if (reqText) {
+      // HAR 里 request body 无统一 encoding 字段：合法 base64 且非文本时按 base64 原样收
+      reqBody = /^[A-Za-z0-9+/=\s]+$/.test(reqText) && !isProbablyText(reqText) ? reqText.replace(/\s+/g, "") : textToBase64(reqText);
+    }
+    const resText = e.response?.content?.text;
+    let resBody: string | null = null;
+    if (resText) {
+      resBody = e.response?.content?.encoding === "base64" ? resText : textToBase64(resText);
+    }
+    return {
+      id: `imp-${Date.now().toString(36)}-${i}`,
+      seq: i + 1,
+      startedAt: e.startedDateTime ? Date.parse(e.startedDateTime) || Date.now() : Date.now(),
+      durationMs: e.time ?? null,
+      method: (e.request?.method ?? "GET").toUpperCase(),
+      url,
+      host,
+      path,
+      protocol,
+      requestHeaders: Object.fromEntries((e.request?.headers ?? []).map((h) => [h.name, h.value])),
+      requestBody: reqBody,
+      requestBodyTruncated: false,
+      responseStatus: e.response?.status ?? null,
+      responseStatusText: e.response?.statusText ?? null,
+      responseHeaders: Object.fromEntries((e.response?.headers ?? []).map((h) => [h.name, h.value])),
+      responseBody: resBody,
+      responseBodyTruncated: false,
+      error: null,
+      clientIP: null,
+    };
+  });
+}
+
+/** 启发式：是否像普通文本（几乎全是可打印字符） */
+function isProbablyText(s: string): boolean {
+  if (s.length === 0) return true;
+  let printable = 0;
+  for (let i = 0; i < Math.min(s.length, 200); i++) {
+    const c = s.charCodeAt(i);
+    if ((c >= 0x20 && c < 0x7f) || c === 0x09 || c === 0x0a || c === 0x0d || c > 0x2e7f) printable++;
+  }
+  return printable / Math.min(s.length, 200) > 0.9;
+}
 
 interface HarHeader {
   name: string;
