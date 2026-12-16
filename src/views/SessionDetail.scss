@@ -179,3 +179,155 @@
   color: var(--et-ink-3);
   padding: var(--et-sp-2) 0;
 }
+
+// —— JSON 树查看器 ——
+.json-tree {
+  background: var(--et-bg-subtle);
+  border: 1px solid var(--et-border);
+  border-radius: var(--et-radius);
+  padding: var(--et-sp-3);
+  font-family: var(--et-font-mono);
+  font-size: var(--et-fs-xs);
+  line-height: 1.7;
+  overflow: auto;
+  max-height: 100%;
+  flex: 1;
+}
+
+.json-tree__row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.json-tree__row--toggle {
+  cursor: pointer;
+  user-select: none;
+}
+
+.json-tree__chevron {
+  color: var(--et-ink-3);
+  display: inline-block;
+  width: 12px;
+  transition: transform 0.12s;
+
+  &.is-open {
+    transform: rotate(90deg);
+  }
+}
+
+.json-tree__key {
+  color: var(--et-ink);
+}
+
+.json-tree__colon {
+  color: var(--et-ink-3);
+}
+
+.json-tree__count {
+  color: var(--et-ink-3);
+}
+
+.json-tree__val {
+  white-space: pre-wrap;
+  word-break: break-all;
+
+  &.is-str {
+    color: var(--et-brand-text, #02743b);
+  }
+  &.is-num {
+    color: var(--et-accent, #27d2bf);
+  }
+  &.is-bool {
+    color: var(--et-warning, #efaa17);
+  }
+  &.is-null {
+    color: var(--et-ink-3);
+  }
+}
+
+.session-detail__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.session-detail__body-search {
+  margin-left: auto;
+}
+
+.session-detail__pre--hex {
+  color: var(--et-ink-2);
+}
+
+.session-detail__pre mark {
+  background: var(--et-warning, #efaa17);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.session-detail__image {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-2);
+  align-items: flex-start;
+
+  img {
+    max-width: 100%;
+    max-height: 260px;
+    border: 1px solid var(--et-border);
+    border-radius: var(--et-radius);
+    cursor: zoom-in;
+  }
+
+  .session-detail__image-hint {
+    font-size: var(--et-fs-xs);
+    color: var(--et-ink-3);
+  }
+}
+
+// —— WebSocket 帧流 ——
+.session-detail__ws {
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-2);
+  overflow: auto;
+}
+
+.session-detail__ws-frame {
+  border: 1px solid var(--et-border);
+  border-left-width: 3px;
+  border-radius: var(--et-radius);
+  padding: var(--et-sp-2) var(--et-sp-3);
+
+  &.is-c2s {
+    border-left-color: var(--et-brand);
+  }
+  &.is-s2c {
+    border-left-color: var(--et-accent, #27d2bf);
+  }
+
+  .session-detail__ws-dir {
+    font-size: var(--et-fs-xs);
+    font-weight: 600;
+    margin-right: var(--et-sp-2);
+  }
+
+  .session-detail__ws-time {
+    font-size: var(--et-fs-xs);
+    color: var(--et-ink-3);
+    font-family: var(--et-font-mono);
+  }
+
+  .session-detail__ws-body {
+    margin: var(--et-sp-1) 0 0;
+    font-family: var(--et-font-mono);
+    font-size: var(--et-fs-xs);
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--et-ink-2);
+  }
+}

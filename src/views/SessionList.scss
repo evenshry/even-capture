@@ -29,6 +29,7 @@
 .session-list__table {
   flex: 1;
   min-height: 0;
+  position: relative;
 
   .ant-table-wrapper,
   .ant-spin-nested-loading,
@@ -138,4 +139,30 @@
   justify-content: center;
   height: 100%;
   padding: var(--et-sp-8);
+}
+
+.session-list__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--et-bg-card) 72%, transparent);
+  backdrop-filter: blur(2px);
+  color: var(--et-ink-2);
+  font-size: var(--et-fs-sm);
+  letter-spacing: 0.05em;
+  z-index: 5;
+}
+
+.session-list__goto-bottom {
+  position: absolute;
+  right: var(--et-sp-4);
+  bottom: var(--et-sp-4);
+  z-index: 6;
+  box-shadow: var(--et-shadow-md, 0 4px 16px rgba(0, 0, 0, 0.18));
+}
+
+.cap-host .cap-protocol.is-replay {
+  color: var(--et-brand);
 }
