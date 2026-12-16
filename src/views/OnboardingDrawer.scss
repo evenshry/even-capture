@@ -102,5 +102,28 @@
     strong {
       color: var(--et-ink);
     }
+
+    code {
+      background: var(--et-bg-subtle);
+      padding: 1px 6px;
+      border-radius: var(--et-radius);
+      font-family: var(--et-font-mono);
+      font-size: var(--et-fs-xs);
+    }
+  }
+}
+
+// 平台步骤内嵌的子步骤列表（如 macOS 证书信任操作）
+.onboarding__substeps {
+  margin: var(--et-sp-2) 0 var(--et-sp-1);
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--et-sp-1);
+  color: var(--et-ink-2);
+
+  li {
+    font-size: var(--et-fs-sm);
+    line-height: 1.7;
   }
 }

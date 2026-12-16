@@ -52,7 +52,13 @@ const OnboardingDrawer: React.FC<OnboardingDrawerProps> = ({ open, onClose }) =>
     >
       <div className="onboarding">
         {!status?.running && (
-          <Alert type="error" showIcon message="代理未启动" description={status?.error ?? "请重启应用"} style={{ marginBottom: 16 }} />
+          <Alert
+            type="warning"
+            showIcon
+            message="代理未在监听"
+            description="请先点击顶部「开启监听」开始抓包，再按以下步骤配置证书与代理"
+            style={{ marginBottom: 16 }}
+          />
         )}
 
         <section className="onboarding__section">
@@ -120,6 +126,13 @@ const OnboardingDrawer: React.FC<OnboardingDrawerProps> = ({ open, onClose }) =>
                 </li>
                 <li>设置 → Wi-Fi → 当前网络右侧 ⓘ → 配置代理 → 手动：填上面的服务器与端口。</li>
                 <li>打开任意 APP 发请求，回到主界面看会话流。</li>
+                <li>
+                  <strong>装完仍报 <code>ERR_CERT_AUTHORITY_INVALID</code>？</strong>
+                  按顺序检查：① 证书信任设置的开关是否真的打开（这是最容易漏的一步）；② 开关打开后
+                  Safari 先访问任意 https 网站验证，Safari 正常而个别 APP 报错的话，是该 APP 做了
+                  SSL Pinning（会话里会标注「疑似 SSL Pinning」），需要越狱或 Frida 绕过；③ 证书过期
+                  或重新安装后，删掉旧描述文件再装新的。
+                </li>
               </>
             )}
             {platform === "android" && (
@@ -145,11 +158,39 @@ const OnboardingDrawer: React.FC<OnboardingDrawerProps> = ({ open, onClose }) =>
                 </li>
                 <li>手动方式：系统设置 → 网络 → 代理，HTTP 与 HTTPS 代理都填上面的服务器与端口。</li>
                 <li>
-                  首次抓 HTTPS 时浏览器会报证书告警：先把 CA 证书装进系统信任链（
+                  <strong>首次抓 HTTPS 必须先信任 CA 证书</strong>，否则浏览器报 <code>ERR_CERT_AUTHORITY_INVALID</code>。
+                  macOS 安装步骤：
+                </li>
+              </>
+            )}
+            {platform === "desktop" && (
+              <ol className="onboarding__substeps">
+                <li>
+                  打开证书文件：
                   <Button type="link" size="small" style={{ padding: 0 }} onClick={() => void window.ecap.revealCert()}>
-                    在访达/资源管理器中定位证书文件
+                    在访达中定位 ca.pem
                   </Button>
-                  ，macOS 双击导入钥匙串并设为始终信任）。
+                  （或手机扫码到引导页下载）。
+                </li>
+                <li>双击 ca.pem → 弹出「钥匙串访问」导入框 → 目标钥匙串选「登录」→ 点「添加」。</li>
+                <li>
+                  在钥匙串访问的「登录 → 证书」里找到 <code>Even Capture CA</code>（或 even-capture-ca），
+                  双击打开 → 展开「信任」→「使用此证书时」选 <strong>始终信任</strong> → 关闭窗口时输入开机密码确认。
+                </li>
+                <li>
+                  <strong>完全退出浏览器</strong>再重新打开（Chrome/Edge 要 Cmd+Q 退出整个应用，只关窗口不会生效）。
+                </li>
+                <li>
+                  验证：访问任意 https 网站不再报证书错误即成功；个别 APP 仍报错 → 该 APP 做了
+                  SSL Pinning（会话里会标注「疑似 SSL Pinning」）。
+                </li>
+              </ol>
+            )}
+            {platform === "desktop" && (
+              <>
+                <li>
+                  Windows：双击 ca.pem → 「安装证书」→ 存储位置选「当前用户」→「将所有的证书都放入下列存储」→
+                  浏览选择「受信任的根证书颁发机构」→ 完成，然后同样重启浏览器。
                 </li>
               </>
             )}
