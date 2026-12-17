@@ -10,8 +10,8 @@
     "build": "tsc -b && vite build && node build/build-main.mjs",
     "start": "electron .",
     "dist": "yarn build && electron-builder",
-    "dist:mac": "yarn build && electron-builder --mac",
-    "dist:win": "yarn build && electron-builder --win",
+    "dist:mac": "yarn build && electron-builder --mac --publish never",
+    "dist:win": "yarn build && electron-builder --win --publish never",
     "test": "vitest run",
     "typecheck": "tsc -b"
   },
@@ -59,7 +59,7 @@
       "output": "release"
     },
     "files": [
-      "dist",
+      "dist-renderer",
       "dist-electron",
       "package.json"
     ],
